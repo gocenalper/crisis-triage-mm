@@ -1,0 +1,117 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,cite}
+\usepackage{booktabs,graphicx}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\ttdefault}{lmtt}
+\setcounter{dbltopnumber}{3}\setcounter{topnumber}{3}\setcounter{totalnumber}{5}
+\renewcommand{\dbltopfraction}{.95}\renewcommand{\topfraction}{.95}\renewcommand{\bottomfraction}{.6}\renewcommand{\textfraction}{.05}
+\renewcommand{\dblfloatpagefraction}{.85}\renewcommand{\floatpagefraction}{.85}
+\sloppy
+\newcommand{\tabfile}[1]{{\footnotesize\setlength{\tabcolsep}{3.5pt}\input{tables/#1}}}
+\begin{document}
+\title{How Much Do Images and Text Each Contribute to Post-Earthquake Social Media Triage?}
+\author{\IEEEauthorblockN{Alper G\"o\c{c}en}
+\IEEEauthorblockA{YZM 5110 Multimodal Learning, Project 2\\
+Y\i{}ld\i{}z Technical University, Istanbul, Turkey}}
+\maketitle
+
+\begin{abstract}
+I built a lightweight system that classifies disaster tweets from their image and text together, and measured what each modality contributes. Using frozen CLIP image features and multilingual text features, I tested three fusion methods on the three tasks of CrisisMMD v2.0, with five seeds each. Compared with an image-only model, fusion raised macro-F1 by 2.95 points on average on the \emph{humanitarian} task and by 1.45 points on the \emph{informative} task. It did not help on the \emph{damage} task ($-1.64$ points on average). On tweets machine-translated into Turkish, the text-only model lost 1.2--4.8 points, while fusion lost at most 2.0. When the earthquakes were removed from training, the macro-F1 of fusion on the same earthquake rows fell from 80.6 to 78.9 on \emph{informative} and from 55.9 to 49.1 on \emph{humanitarian} (mclip). Two properties of the dataset affect these results: when the text and image labels disagree, the official label is picked at random, and the \emph{damage} splits share tweets.
+\end{abstract}
+
+\begin{IEEEkeywords}
+multimodal learning, crisis informatics, modality contribution, missing modality, cross-lingual transfer
+\end{IEEEkeywords}
+
+\noindent\textbf{Repository:} \url{https://github.com/gocenalper/crisis-triage-mm}
+
+\section{Introduction}
+Turkey lies in an earthquake zone. After a major earthquake, response teams receive a large number of posts in a short time. They need to know which posts are useful, what kind of help each one concerns, and how severe the damage is. The image or the text of a post may be missing or corrupted, the text is in Turkish, and the system has to work on an earthquake it has not seen before. I ask:
+\begin{enumerate}\itemsep0pt
+\item What does combining image and text gain over a single modality (E1), and how much does each modality contribute (E2)?
+\item How much does performance drop when a modality is missing or noisy (E3)?
+\item Does a model trained on English data work on Turkish text (E4)?
+\item Does a model trained without earthquakes work on earthquakes (E5)?
+\end{enumerate}
+
+\section{Data}
+CrisisMMD v2.0 \cite{alam2018} contains tweet--image pairs from seven disasters in 2017. I used the train/dev/test splits published by the authors \cite{ofli2020}. The \emph{informative} (2 classes) and \emph{humanitarian} tasks have 13,608/2,237/2,237 pairs, and the \emph{damage} task (3 classes) has 2,468/529/529. For \emph{humanitarian} I merged rare classes into related ones and used 5 classes: injured/dead and missing/found people became ``affected individuals'', and vehicle damage became ``infrastructure damage''. The most frequent class covers 61.4\%, 38.0\% and 62.8\% of the three test sets, respectively. The data includes two earthquakes, Mexico and Iraq/Iran (1,977 pairs in total in the first two tasks).
+
+I removed links and the ``RT'' prefix from the tweets and replaced user names with ``@user''. I translated the 16,058 distinct tweets into Turkish with the Helsinki-NLP \texttt{opus-mt-tc-big-en-tr} model. Two translations came out empty. The translations were not checked by a person.
+
+\begin{table*}[!t]\centering\caption{Test results (\%). F1: macro-F1, Acc: accuracy. inf./hum./dam.: informative, humanitarian, damage.}\label{t1}\tabfile{t1}\end{table*}
+\section{Method}
+\textbf{Features.} The encoders were not trained. Images use CLIP ViT-B/32 \cite{radford2021} (512 dimensions). Text uses one of two encoders \cite{reimers2020}: a multilingual encoder distilled into the CLIP space (\emph{mclip}, 512 dimensions) or \texttt{paraphrase-multilingual-mpnet-base-v2} (\emph{mpnet}, 768 dimensions). Features were L2-normalised and standardised on the training set, so the zero vector that replaces a missing modality equals the training mean.
+
+\textbf{Models.} All models are small networks with 256 hidden units: image only, text only, \emph{concat} (feature concatenation), \emph{late} (one classifier per modality, averaged log-probabilities) and \emph{gated} (gated unit \cite{arevalo2017}). I trained each fusion model with and without modality dropout (MD) \cite{neverova2016}. MD removes the image from 30\% of the training examples and the text from another 30\%, never both.
+
+\textbf{Training and evaluation.} I used AdamW with learning rate $10^{-3}$, at most 60 epochs, early stopping on dev macro-F1, and 5 seeds. Macro-F1 is the main metric. The $\pm$ values in the tables are standard deviations over seeds and do not include the sampling uncertainty of the test set.
+
+\textbf{Modality contribution.} I used two-player Shapley values. Let $F(S)$ be the macro-F1 when only the modalities in $S$ are given at test time ($v$: image, $t$: text, $\emptyset$: neither):
+\begin{align*}
+\phi_v&=\tfrac12\big[(F(v)-F(\emptyset))+(F(v,t)-F(t))\big],\\
+\phi_t&=\tfrac12\big[(F(t)-F(\emptyset))+(F(v,t)-F(v))\big].
+\end{align*}
+The two values add up to $F(v,t)-F(\emptyset)$.
+
+\begin{table*}[!t]\centering\caption{Removing modalities at test time (macro-F1 \%) and Shapley values (points). Text encoder: mclip.}\label{t2}\tabfile{t2}\end{table*}
+\begin{table*}[!t]\centering\caption{Robustness (mclip, macro-F1 \%). ``50\%'': the modality is missing for about half of the test examples. Noise: Gaussian noise with $\sigma=2$ added to the standardised features.}\label{t3}\tabfile{t3}\end{table*}
+\section{Results}
+\subsection{E1: Main Comparison}
+Table~\ref{t1} gives the test results. I compared every fusion run (3 methods, with and without MD, 2 text encoders, 5 seeds: 60 runs per task) with the image-only model of the same seed. The mean macro-F1 difference is $+1.45$ points on \emph{informative} (positive in 57 of 60 runs), $+2.95$ on \emph{humanitarian} (59 of 60) and $-1.64$ on \emph{damage} (8 of 60). The runs share one test set, so they are not independent trials. The \emph{damage} result is not surprising: according to the dataset documentation, the labels of this task describe the image only. Differences between the three fusion methods are small and change direction from task to task, so I do not name a winner.
+
+\subsection{E2: Modality Contribution}
+\begin{table}[!tb]\centering\caption{Macro-F1 (\%) on text machine-translated into Turkish. EN$\to$TR: trained on English, tested on Turkish. Fusion rows average the 6 fusion settings.}\label{t4}\tabfile{t4}\end{table}
+\begin{table*}[!t]\centering\caption{Generalisation to earthquakes (mclip, macro-F1 / accuracy, \%). The first two result columns use the same official test rows (\emph{informative} 232, \emph{humanitarian} 249, \emph{damage} 44). The last two use all rows of that earthquake, with both earthquakes absent from training.}\label{t5}\tabfile{t5}\end{table*}
+Table~\ref{t2} and Fig.~\ref{f1} show the contribution of each modality. The image share is 55--58\% on \emph{informative}, 52--55\% on \emph{humanitarian} and 65--81\% on \emph{damage}. The two modalities therefore contribute about equally to the first two tasks, while the image dominates the damage task. Because $F(\emptyset)$ differs between models, comparing the size of $\phi$ across models would be misleading; the shares are easier to compare.
+
+\begin{figure}[!tb]\centering\includegraphics[width=\columnwidth]{shapley.png}\caption{Shapley values of models trained with MD (blue: image, yellow: text).}\label{f1}\end{figure}
+
+\subsection{E3: Missing and Noisy Modalities}
+\begin{figure*}[!t]\centering\includegraphics[width=.85\textwidth]{missing_img.png}\caption{Macro-F1 as the share of test examples without an image grows (mclip). Dashed: without MD, solid: with MD.}\label{f2}\end{figure*}
+Table~\ref{t3} and Fig.~\ref{f2} show the robustness results. On all three tasks, losing the image completely costs more than losing the text. The effect of MD, averaged over the three fusion methods and both encoders, is as follows. With no images at all, it adds 4.9 points on \emph{damage}, 1.3 on \emph{humanitarian} and 0.9 on \emph{informative}. With complete input, the changes are $-0.3$, $+0.2$ and $-0.7$ points. MD did not help against noise: at $\sigma=2$ its average effect is negative on all three tasks. MD prepares the model for a missing modality, but not for a corrupted one.
+
+\subsection{E4: Turkish}
+\begin{table}[!tb]\centering\caption{Test rows where the text and image labels agree or differ (mclip, accuracy / macro-F1, \%).}\label{t6}\tabfile{t6}\end{table}
+Trained on English and tested on Turkish, the text-only model loses 1.2--4.8 points (Table~\ref{t4}). The largest loss for fusion is 2.0 points (\emph{humanitarian}, mclip), and on \emph{informative} the difference is about 0.1 points. Retraining on Turkish gave no consistent gain. These findings apply to translated text: I did not measure the slang, spelling errors and place names of real Turkish tweets.
+
+\subsection{E5: Unseen Earthquakes}
+\begin{table}[!tb]\centering\caption{Leakage check on the \emph{damage} task (macro-F1 \%).}\label{t7}\tabfile{t7}\end{table}
+Table~\ref{t5} compares models trained with and without the earthquakes. On the same rows, removing them from training lowers the macro-F1 of mclip fusion by 1.7 points on \emph{informative} and 6.8 points on \emph{humanitarian}. Averaged over both text encoders, the drops are 0.3 and 6.4 points. Separating useful posts from the rest carries over largely to a new earthquake; recognising the type of help carries over less well. I draw no conclusion for \emph{damage}: the test set has only 44 earthquake rows, of which 37 are ``severe damage'' and one is ``little or no damage''. Always answering ``severe damage'' would reach 84.1\% accuracy, above every average in the first two result columns of Table~\ref{t5}.
+
+\section{Two Checks on the Dataset}
+\textbf{Randomly chosen labels.} According to the dataset documentation, the official label of the \emph{informative} and \emph{humanitarian} tasks is picked at random from the text label and the image label. In the test set these two labels differ for 31.4\% of the \emph{informative} rows (703) and 56.6\% of the 5-class \emph{humanitarian} rows (1,267). I scored the same models separately on the two groups (Table~\ref{t6}).
+Where the labels agree, fusion accuracy is 91.9--92.8\% on \emph{informative} and 87.7--88.9\% on \emph{humanitarian}. Where they differ, it is about 50\% and 43\%. These rows pull the overall score down considerably. Part of the near-equal shares in E2 may also come from the way the labels were built. Rows with agreeing labels may simply be easier, so I do not present 92\% as real-world performance.
+
+\textbf{Leakage between splits.} In the \emph{damage} task, 62 tweets appear in both the training and the test set with different images. I removed from training the tweets shared with dev or test, and from dev those shared with test (185 and 16 rows), and ran E1 again (Table~\ref{t7}). The test set did not change.
+The mean over all runs fell from 56.6 to 55.1. Part of this may come from the smaller training set. The difference between fusion and image only became $-0.56$ points (positive in 23 of 60 runs), so the finding that fusion does not help on the damage task still holds.
+
+\section{Limitations}
+\begin{itemize}\itemsep0pt
+\item I tested neither real Turkish disaster posts nor an earthquake in Turkey.
+\item The encoders were frozen. I did not measure what fine-tuning would add.
+\item In the official splits, training and test data come from the same disasters. Only E5 looks at a new one.
+\item Standard deviations over seeds do not show the sampling error of the test set. Small differences should not be taken as certain.
+\item The system does not replace human judgement and should be seen as a first sorting aid for response teams.
+\end{itemize}
+
+\section{Conclusion}
+Combining image and text helped with the type of help and with usefulness, but not with damage severity, where the labels come from the image alone. Modality dropout reduced the loss when images were missing. Fusion was more robust to Turkish translation than the text-only model. For local use, the next step is to collect a small labelled test set of real Turkish disaster tweets.
+
+\section*{Reproducibility}
+The experiments ran on an Apple M4 with Python 3.13 and PyTorch 2.15. Run \texttt{src/extract.py} first, then \texttt{scripts/run\_all.sh}. The tables were generated from the result files with \texttt{scripts/build\_report\_tables.py}. The experiment log is in \texttt{report/experiment\_log.md}.
+
+\section*{AI-Use Statement}
+Claude (Anthropic), used through Claude Code, wrote the code, ran the experiments and drafted this report under my direction.
+
+\begin{thebibliography}{9}
+\bibitem{alam2018} F.~Alam, F.~Ofli, and M.~Imran, ``CrisisMMD: Multimodal Twitter datasets from natural disasters,'' in \emph{Proc. Int. AAAI Conf. Web and Social Media (ICWSM)}, 2018, arXiv:1805.00713.
+\bibitem{ofli2020} F.~Ofli, F.~Alam, and M.~Imran, ``Analysis of social media data using multimodal deep learning for disaster response,'' in \emph{Proc. Int. Conf. Information Systems for Crisis Response and Management (ISCRAM)}, 2020, arXiv:2004.11838.
+\bibitem{radford2021} A.~Radford \emph{et al.}, ``Learning transferable visual models from natural language supervision,'' in \emph{Proc. Int. Conf. Machine Learning (ICML)}, 2021, arXiv:2103.00020.
+\bibitem{reimers2020} N.~Reimers and I.~Gurevych, ``Making monolingual sentence embeddings multilingual using knowledge distillation,'' in \emph{Proc. EMNLP}, 2020, arXiv:2004.09813.
+\bibitem{arevalo2017} J.~Arevalo, T.~Solorio, M.~Montes-y-G\'omez, and F.~A.~Gonz\'alez, ``Gated multimodal units for information fusion,'' in \emph{ICLR Workshop Track}, 2017, arXiv:1702.01992.
+\bibitem{neverova2016} N.~Neverova, C.~Wolf, G.~W.~Taylor, and F.~Nebout, ``ModDrop: Adaptive multi-modal gesture recognition,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~38, no.~8, 2016, arXiv:1501.00102.
+\end{thebibliography}
+\end{document}

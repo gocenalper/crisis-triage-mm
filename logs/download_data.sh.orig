@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# CrisisMMD v2.0 (Alam et al., ICWSM 2018) + official train/dev/test splits.
+set -euo pipefail
+mkdir -p data && cd data
+BASE=https://crisisnlp.qcri.org/data/crisismmd
+[ -d CrisisMMD_v2.0 ] || { curl -L -C - -o CrisisMMD_v2.0.tar.gz "$BASE/CrisisMMD_v2.0.tar.gz"; tar xzf CrisisMMD_v2.0.tar.gz; }
+[ -d crisismmd_datasplit_all ] || { curl -L -o crisismmd_datasplit_all.zip "$BASE/crisismmd_datasplit_all.zip"; unzip -q crisismmd_datasplit_all.zip; }
+ls

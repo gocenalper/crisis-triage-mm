@@ -1,0 +1,10 @@
+data
+features/
+features_synth/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+report/*.aux
+report/*.log
+report/*.out
