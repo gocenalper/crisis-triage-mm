@@ -133,7 +133,7 @@ The demo uses gated fusion with modality dropout on the multilingual CLIP encode
 ```text
 code/
   src/         data loading, feature extraction, models, training, experiments, analysis, demo app
-  scripts/     download, full run, dataset checks, report tables, README charts
+  scripts/     download, full run, dataset checks, report tables, README charts, demo video
   tests/       unit tests and an end-to-end test on synthetic data
 results/       raw records (runs.jsonl), tables and figures
 report/        report (PDF and LaTeX) and experiment log
