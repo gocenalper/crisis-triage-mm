@@ -8,3 +8,5 @@ __pycache__/
 models/
 demo_examples/
 demo_video/
+features
+data
