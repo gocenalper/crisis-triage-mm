@@ -7,6 +7,6 @@ __pycache__/
 .DS_Store
 models/
 demo_examples/
-demo_video/
+demo_video*/
 features
 data
