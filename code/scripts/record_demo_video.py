@@ -16,7 +16,8 @@ What it does:
      (python -m src.demo examples),
   3. runs the real predictor on every scenario first, so the narration says
      exactly what the app will show,
-  4. speaks each narration line with macOS `say` (English voice),
+  4. speaks each narration line with macOS `say` or, with --tts elevenlabs,
+     an ElevenLabs voice (API key in ELEVENLABS_API_KEY; --voice takes a voice id),
   5. starts the Gradio app, drives it with Playwright in a headless browser
      and films it with the Chrome screencast (sharp 1920x1080 frames),
   6. muxes frames + narration into demo_video/triage_demo.mp4 and writes
@@ -43,6 +44,8 @@ import numpy as np
 
 VIEW_W, VIEW_H, SCALE = 1440, 810, 4 / 3       # layout size; frames are 1920x1080
 SR = 44100
+EL_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
+EL_VOICE = "JBFqnCBsd6RMkjVDRZzb"   # default ElevenLabs narrator voice; override with --voice <voice_id>
 REPO_URL = "github.com/gocenalper/crisis-triage-mm"
 
 
@@ -109,6 +112,29 @@ def speak(text, path_wav, tts, voice, rate):
         subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", aiff, "-ac", "1",
                         "-ar", str(SR), path_wav], check=True)
         os.remove(aiff)
+    elif tts == "elevenlabs":
+        import urllib.request as ur
+        key = os.environ.get("ELEVENLABS_API_KEY")
+        if not key:
+            raise SystemExit("set ELEVENLABS_API_KEY")
+        body = {"text": text, "model_id": EL_MODEL,
+                "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0,
+                                   "use_speaker_boost": True}}
+        req = ur.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}"
+                         f"?output_format=mp3_44100_128", data=json.dumps(body).encode(),
+                         headers={"xi-api-key": key, "Content-Type": "application/json"})
+        mp3 = path_wav[:-4] + ".mp3"
+        for attempt in range(3):
+            try:
+                with ur.urlopen(req, timeout=120) as r:
+                    open(mp3, "wb").write(r.read())
+                break
+            except Exception as e:  # rate limit or network hiccup
+                if attempt == 2:
+                    raise SystemExit(f"ElevenLabs request failed: {e}")
+                time.sleep(5)
+        subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", mp3, "-ac", "1",
+                        "-ar", str(SR), path_wav], check=True)
     else:  # silent placeholder of a realistic length (testing only)
         n = int(SR * (0.4 + len(text.split()) / 2.6))
         with wave.open(path_wav, "wb") as w:
@@ -253,7 +279,8 @@ def main():
     ap.add_argument("--out", default="demo_video")
     ap.add_argument("--models", default="models")
     ap.add_argument("--examples", default="demo_examples")
-    ap.add_argument("--tts", choices=["say", "none"], default="say")
+    ap.add_argument("--tts", choices=["say", "elevenlabs", "none"], default="say",
+                    help="say = macOS voice; elevenlabs = ElevenLabs API (needs ELEVENLABS_API_KEY)")
     ap.add_argument("--voice", default=None)
     ap.add_argument("--rate", type=int, default=172)
     ap.add_argument("--port", type=int, default=7861)
@@ -351,8 +378,10 @@ def main():
     tts = a.tts
     if tts == "say" and not shutil.which("say"):
         raise SystemExit("`say` not found (macOS only); use --tts none for a silent test")
-    voice = pick_voice(a.voice) if tts == "say" else None
+    voice = pick_voice(a.voice) if tts == "say" else (a.voice or EL_VOICE) if tts == "elevenlabs" else None
     print("voice:", voice, flush=True)
+    if tts == "elevenlabs":
+        print(f"ElevenLabs: about {sum(len(t) for _, t in segs)} characters", flush=True)
     clips = {}
     for key, text in segs:
         wav = os.path.join(audio_dir, f"{key}.wav")
