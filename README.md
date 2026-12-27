@@ -118,11 +118,21 @@ python scripts/build_report_tables.py results/run1 ../report/tables
 
 `extract` also translates the tweets into Turkish. The experiments in step 4 run on the CPU.
 
+**5. Try it on your own posts** (after step 3)
+
+```bash
+python -m src.demo train --features features --out models    # about a minute on a CPU
+python -m src.demo app --models models                        # web app at http://127.0.0.1:7860
+python -m src.demo predict --models models --image photo.jpg --text "Buildings collapsed near the square"
+```
+
+The demo uses gated fusion with modality dropout on the multilingual CLIP encoder. Give a photo, a tweet (English or Turkish), or both. For each task the app shows the fused answer with its probabilities, and what the image alone and the tweet alone would say.
+
 ## Repository layout
 
 ```text
 code/
-  src/         data loading, feature extraction, models, training, experiments, analysis
+  src/         data loading, feature extraction, models, training, experiments, analysis, demo app
   scripts/     download, full run, dataset checks, report tables, README charts
   tests/       unit tests and an end-to-end test on synthetic data
 results/       raw records (runs.jsonl), tables and figures
