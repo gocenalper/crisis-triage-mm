@@ -121,7 +121,7 @@ python scripts/build_report_tables.py results/run1 ../report/tables
 **5. Try it on your own posts** (after step 3)
 
 ```bash
-python -m src.demo train --features features --out models    # about a minute on a CPU
+python -m src.demo train --features features --out models    # a few seconds on a laptop CPU
 python -m src.demo app --models models                        # web app at http://127.0.0.1:7860
 python -m src.demo predict --models models --image photo.jpg --text "Buildings collapsed near the square"
 ```
